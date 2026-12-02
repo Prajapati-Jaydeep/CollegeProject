@@ -1,0 +1,62 @@
+CREATE TABLE IF NOT EXISTS `attendance_imports` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `uploaded_by_user_id` BIGINT UNSIGNED NULL,
+    `file_name` VARCHAR(255) NOT NULL,
+    `file_sha256` CHAR(64) NOT NULL,
+    `academic_year` VARCHAR(20) NOT NULL,
+    `semester` TINYINT UNSIGNED NOT NULL,
+    `period_type` ENUM('MONTHLY', 'QUARTERLY', 'CUSTOM') NOT NULL,
+    `period_name` VARCHAR(80) NOT NULL,
+    `period_start` DATE NOT NULL,
+    `period_end` DATE NOT NULL,
+    `import_mode` ENUM('PERIOD', 'CUMULATIVE') NOT NULL,
+    `description` VARCHAR(255) NULL,
+    `total_records` INT UNSIGNED NOT NULL DEFAULT 0,
+    `successful_records` INT UNSIGNED NOT NULL DEFAULT 0,
+    `failed_records` INT UNSIGNED NOT NULL DEFAULT 0,
+    `notifications_generated` INT UNSIGNED NOT NULL DEFAULT 0,
+    `status` ENUM('COMPLETED', 'SUPERSEDED') NOT NULL DEFAULT 'COMPLETED',
+    `is_current` BOOLEAN NOT NULL DEFAULT TRUE,
+    `uploaded_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_att_import_period` (`academic_year`, `semester`, `period_start`, `period_end`, `import_mode`, `is_current`),
+    KEY `idx_att_import_sha` (`file_sha256`),
+    UNIQUE KEY `uq_att_import_file_scope` (`file_sha256`, `academic_year`, `semester`, `period_start`, `period_end`, `import_mode`),
+    CONSTRAINT `fk_att_import_uploader` FOREIGN KEY (`uploaded_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `attendance_import_rows` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `import_id` BIGINT UNSIGNED NOT NULL,
+    `line_number` INT UNSIGNED NOT NULL,
+    `student_id` BIGINT UNSIGNED NULL,
+    `enrollment_no` VARCHAR(40) NOT NULL DEFAULT '',
+    `uploaded_student_name` VARCHAR(150) NULL,
+    `subject_id` BIGINT UNSIGNED NULL,
+    `subject_name` VARCHAR(150) NOT NULL DEFAULT '',
+    `theory_attended` INT UNSIGNED NULL,
+    `theory_total` INT UNSIGNED NULL,
+    `practical_attended` INT UNSIGNED NULL,
+    `practical_total` INT UNSIGNED NULL,
+    `is_valid` BOOLEAN NOT NULL DEFAULT FALSE,
+    `name_mismatch` BOOLEAN NOT NULL DEFAULT FALSE,
+    `validation_errors` TEXT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_att_import_rows_student` (`student_id`, `subject_id`, `import_id`, `is_valid`),
+    KEY `idx_att_import_rows_import` (`import_id`, `is_valid`),
+    CONSTRAINT `fk_att_import_row_import` FOREIGN KEY (`import_id`) REFERENCES `attendance_imports` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_att_import_row_student` FOREIGN KEY (`student_id`) REFERENCES `allowed_students` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_att_import_row_subject` FOREIGN KEY (`subject_id`) REFERENCES `result_subjects_catalog` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `attendance_corrections` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `attendance_import_row_id` BIGINT UNSIGNED NULL,
+    `corrected_by_user_id` BIGINT UNSIGNED NULL,
+    `previous_values` LONGTEXT NOT NULL,
+    `new_values` LONGTEXT NOT NULL,
+    `reason` VARCHAR(255) NOT NULL,
+    `corrected_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_att_correction_row` (`attendance_import_row_id`, `corrected_at`),
+    CONSTRAINT `fk_att_correction_row` FOREIGN KEY (`attendance_import_row_id`) REFERENCES `attendance_import_rows` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_att_correction_admin` FOREIGN KEY (`corrected_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

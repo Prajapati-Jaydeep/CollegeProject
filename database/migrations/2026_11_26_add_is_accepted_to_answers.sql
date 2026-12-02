@@ -1,0 +1,2 @@
+ALTER TABLE `answers`
+    ADD COLUMN `is_accepted` BOOLEAN NOT NULL DEFAULT FALSE AFTER `body`;

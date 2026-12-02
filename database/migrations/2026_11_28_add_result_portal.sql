@@ -1,0 +1,110 @@
+-- CQ² Result Portal migration
+
+CREATE TABLE IF NOT EXISTS `result_subjects_catalog` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `subject_code` VARCHAR(40) NOT NULL,
+    `subject_name` VARCHAR(150) NOT NULL,
+    `course` VARCHAR(120) NOT NULL,
+    `semester` TINYINT UNSIGNED NOT NULL,
+    `credits` DECIMAL(5,2) UNSIGNED NOT NULL DEFAULT 0,
+    `active` BOOLEAN NOT NULL DEFAULT TRUE,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY `uq_result_subject_course_semester_code` (`course`, `semester`, `subject_code`),
+    KEY `idx_result_subject_lookup` (`course`, `semester`, `active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `student_results` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `student_id` BIGINT UNSIGNED NOT NULL,
+    `course` VARCHAR(120) NOT NULL,
+    `semester` TINYINT UNSIGNED NOT NULL,
+    `academic_year` VARCHAR(20) NOT NULL,
+    `examination_name` VARCHAR(150) NOT NULL,
+    `examination_type` VARCHAR(80) NOT NULL DEFAULT 'Semester Examination',
+    `attempt_number` TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    `total_marks` DECIMAL(8,2) UNSIGNED NULL,
+    `maximum_marks` DECIMAL(8,2) UNSIGNED NULL,
+    `percentage` DECIMAL(6,2) UNSIGNED NULL,
+    `sgpa` DECIMAL(5,2) UNSIGNED NULL,
+    `cgpa` DECIMAL(5,2) UNSIGNED NULL,
+    `total_credits` DECIMAL(6,2) UNSIGNED NULL,
+    `credits_earned` DECIMAL(6,2) UNSIGNED NULL,
+    `backlog_subjects` VARCHAR(255) NULL,
+    `remarks` VARCHAR(255) NULL,
+    `result_status` ENUM('PASS','FAIL','ATKT','BACKLOG','PENDING','WITHHELD','RECHECKING') NOT NULL DEFAULT 'PENDING',
+    `publication_status` ENUM('DRAFT','UNDER_REVIEW','READY_TO_PUBLISH','PUBLISHED','WITHHELD','RECHECKING') NOT NULL DEFAULT 'DRAFT',
+    `declaration_date` DATE NULL,
+    `published_at` DATETIME NULL,
+    `scheduled_publish_at` DATETIME NULL,
+    `created_by` BIGINT UNSIGNED NULL,
+    `updated_by` BIGINT UNSIGNED NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY `uq_student_result_attempt` (`student_id`, `course`, `semester`, `academic_year`, `examination_name`, `attempt_number`),
+    KEY `idx_result_student` (`student_id`, `semester`, `publication_status`),
+    KEY `idx_result_filters` (`course`, `semester`, `academic_year`, `publication_status`),
+    CONSTRAINT `fk_student_result_student` FOREIGN KEY (`student_id`) REFERENCES `allowed_students` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_student_result_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_student_result_updater` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `result_subject_marks` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `student_result_id` BIGINT UNSIGNED NOT NULL,
+    `subject_id` BIGINT UNSIGNED NULL,
+    `subject_code` VARCHAR(40) NOT NULL,
+    `subject_name` VARCHAR(150) NOT NULL,
+    `internal_marks` DECIMAL(8,2) NULL,
+    `internal_max_marks` DECIMAL(8,2) NULL,
+    `external_marks` DECIMAL(8,2) NULL,
+    `external_max_marks` DECIMAL(8,2) NULL,
+    `practical_marks` DECIMAL(8,2) NULL,
+    `practical_max_marks` DECIMAL(8,2) NULL,
+    `viva_marks` DECIMAL(8,2) NULL,
+    `viva_max_marks` DECIMAL(8,2) NULL,
+    `total_marks` DECIMAL(8,2) NULL,
+    `maximum_marks` DECIMAL(8,2) NULL,
+    `credits` DECIMAL(5,2) UNSIGNED NOT NULL DEFAULT 0,
+    `grade` VARCHAR(10) NULL,
+    `grade_points` DECIMAL(5,2) UNSIGNED NULL,
+    `subject_status` ENUM('PASS','FAIL','ATKT','ABSENT','WITHHELD','RECHECKING') NOT NULL DEFAULT 'PASS',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_result_subject_marks_result` (`student_result_id`),
+    CONSTRAINT `fk_result_subject_marks_result` FOREIGN KEY (`student_result_id`) REFERENCES `student_results` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_result_subject_marks_subject` FOREIGN KEY (`subject_id`) REFERENCES `result_subjects_catalog` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `result_announcements` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `course` VARCHAR(120) NULL,
+    `semester` TINYINT UNSIGNED NULL,
+    `academic_year` VARCHAR(20) NULL,
+    `examination_name` VARCHAR(150) NULL,
+    `expected_date` DATE NULL,
+    `expected_time` TIME NULL,
+    `announcement_message` TEXT NOT NULL,
+    `status` ENUM('DRAFT','PUBLISHED','UNPUBLISHED','RESOLVED') NOT NULL DEFAULT 'DRAFT',
+    `visible` BOOLEAN NOT NULL DEFAULT TRUE,
+    `created_by` BIGINT UNSIGNED NULL,
+    `updated_by` BIGINT UNSIGNED NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY `idx_result_announcement_target` (`course`, `semester`, `academic_year`, `status`, `visible`),
+    CONSTRAINT `fk_result_announcement_creator` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_result_announcement_updater` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `result_audit_logs` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `result_id` BIGINT UNSIGNED NULL,
+    `admin_id` BIGINT UNSIGNED NULL,
+    `action` VARCHAR(80) NOT NULL,
+    `old_value` LONGTEXT NULL,
+    `new_value` LONGTEXT NULL,
+    `reason` VARCHAR(255) NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_result_audit_result` (`result_id`, `created_at`),
+    CONSTRAINT `fk_result_audit_result` FOREIGN KEY (`result_id`) REFERENCES `student_results` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_result_audit_admin` FOREIGN KEY (`admin_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

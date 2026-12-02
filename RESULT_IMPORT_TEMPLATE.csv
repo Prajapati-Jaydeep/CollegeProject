@@ -1,0 +1,2 @@
+enrollment_no,course,semester,academic_year,examination_name,result_status,subject_code,subject_name,internal_marks,internal_max_marks,external_marks,external_max_marks,practical_marks,practical_max_marks,credits,grade,grade_points,sgpa,cgpa,total_marks,maximum_marks
+SU2024CS001,B.Tech Computer Science,1,2026-27,Semester Examination,PASS,CS101,Programming Fundamentals,25,25,55,75,20,25,4,A,8.50,8.50,100,125
