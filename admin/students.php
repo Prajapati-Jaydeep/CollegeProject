@@ -255,7 +255,7 @@ require __DIR__ . '/../includes/header.php';
                 <div>
                     <h1 style="font-size:24px;font-weight:850;margin:0 0 4px;">Student Roster Management</h1>
                     <p style="color:var(--text-muted);font-size:13px;margin:0;">
-                        Official verified student list for Shreyarth University. Only emails listed here can register.
+                        Official verified student list for <?= e(current_college_branding()['name']) ?>. Only emails listed here can register.
                     </p>
                 </div>
 
@@ -305,7 +305,7 @@ require __DIR__ . '/../includes/header.php';
                     </div>
                     <div>
                         <label style="font-size:12px;font-weight:700;">University Email</label>
-                        <input type="email" name="email" placeholder="name@shreyarth.edu" required>
+                        <input type="email" name="email" placeholder="name@college.edu" required>
                     </div>
                     <div>
                         <label style="font-size:12px;font-weight:700;">Course</label>

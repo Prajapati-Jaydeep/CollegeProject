@@ -42,26 +42,45 @@ CREATE TABLE `users` (
     `full_name` VARCHAR(150) NOT NULL,
     `email` VARCHAR(254) NOT NULL UNIQUE,
     `password_hash` VARCHAR(255) NOT NULL,
-    `role` ENUM('student', 'admin') NOT NULL DEFAULT 'student',
+    `role` ENUM('student','admin','faculty','college_head','COLLEGE_HEAD_ADMIN','COLLEGE_ADMIN','PLATFORM_SUPER_ADMIN') NOT NULL DEFAULT 'student',
     `avatar` VARCHAR(255) NULL,
         `phone` VARCHAR(25) NULL,
-    `designation` VARCHAR(100) NULL,
-    `department` VARCHAR(150) NULL,
-    `expertise` VARCHAR(255) NULL,
     `bio` TEXT NULL,
     `designation` VARCHAR(100) NULL,
     `department` VARCHAR(150) NULL,
+    `head_admin_id` BIGINT UNSIGNED NULL,
     `expertise` VARCHAR(255) NULL,
     `is_active` BOOLEAN NOT NULL DEFAULT TRUE,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY `idx_user_email` (`email`),
     KEY `idx_user_role` (`role`),
+    KEY `idx_user_head_scope` (`head_admin_id`,`role`,`is_active`),
+    CONSTRAINT `fk_user_head_admin`
+        FOREIGN KEY (`head_admin_id`)
+        REFERENCES `users` (`id`)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE,
     CONSTRAINT `fk_user_allowed_student` 
         FOREIGN KEY (`allowed_student_id`) 
         REFERENCES `allowed_students` (`id`) 
         ON DELETE SET NULL 
         ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Password recovery OTPs (the OTP itself is never stored)
+CREATE TABLE IF NOT EXISTS `password_resets` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `email` VARCHAR(254) NOT NULL,
+    `user_role` ENUM('student', 'admin') NOT NULL DEFAULT 'student',
+    `otp_hash` VARCHAR(255) NOT NULL,
+    `expires_at` DATETIME NOT NULL,
+    `attempts` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `used_at` DATETIME NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    INDEX `idx_password_resets_email_role_created` (`email`, `user_role`, `created_at`),
+    INDEX `idx_password_resets_expires_at` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

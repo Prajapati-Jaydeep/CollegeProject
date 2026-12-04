@@ -35,7 +35,7 @@ try {
 <aside class="app-sidebar-right" aria-label="Campus highlights and trending topics">
     <div class="community-box">
         <h4>Campus Academic Network</h4>
-        <p>Q2 is restricted to verified students and admin of Shreyarth University.</p>
+        <p>Q2 connects verified students and faculty across college academic communities.</p>
     </div>
 
     <div class="widget-card">

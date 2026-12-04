@@ -63,7 +63,7 @@ require __DIR__ . '/../includes/header.php';
         <?php require __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
         <!-- 2. MAIN CONTENT -->
-        <main id="main">
+        <main id="main" class="answers-moderation-main">
             <div style="margin-bottom:20px;">
                 <h1 style="font-size:24px;font-weight:850;margin:0 0 4px;">Student Answers Moderation</h1>
                 <p style="color:var(--text-muted);font-size:13px;margin:0;">
@@ -71,21 +71,21 @@ require __DIR__ . '/../includes/header.php';
                 </p>
             </div>
 
-            <div class="table-card">
+            <div class="table-card answers-table-card">
                 <div class="table-header">
                     <h2>Answers Log (<?= count($answers) ?>)</h2>
                 </div>
-                <div class="table-responsive">
-                    <table class="data-table">
+                <div class="table-responsive answers-table-scroll" role="region" aria-label="Answers log table; scroll horizontally on small screens" tabindex="0">
+                    <table class="data-table answers-log-table">
                         <thead>
                             <tr>
-                                <th>Question Title</th>
-                                <th>Answer Content</th>
-                                <th>Contributor</th>
-                                <th>Votes</th>
-                                <th>Status</th>
-                                <th>Submitted</th>
-                                <th>Actions</th>
+                                <th class="answers-question-column">Question Title</th>
+                                <th class="answers-content-column">Answer Content</th>
+                                <th class="answers-contributor-column">Contributor</th>
+                                <th class="answers-votes-column">Votes</th>
+                                <th class="answers-status-column">Status</th>
+                                <th class="answers-submitted-column">Submitted</th>
+                                <th class="answers-actions-column">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -94,37 +94,37 @@ require __DIR__ . '/../includes/header.php';
                             <?php else: ?>
                                 <?php foreach ($answers as $a): ?>
                                     <tr>
-                                        <td>
+                                        <td class="answers-question-column">
                                             <a href="<?= e(path_to('student/question.php?id=' . (int) $a['question_id'])) ?>" target="_blank" style="font-weight:700;">
                                                 <?= e(truncate($a['question_title'], 40)) ?>
                                             </a>
                                         </td>
-                                        <td><?= e(truncate($a['body'], 70)) ?></td>
-                                        <td><?= e($a['author_name']) ?></td>
-                                        <td><?= (int) $a['vote_score'] ?></td>
-                                        <td>
+                                        <td class="answers-content-column"><?= e(truncate($a['body'], 70)) ?></td>
+                                        <td class="answers-contributor-column"><?= e($a['author_name']) ?></td>
+                                        <td class="answers-votes-column"><?= (int) $a['vote_score'] ?></td>
+                                        <td class="answers-status-column">
                                             <span class="status-badge <?= (bool)$a['is_hidden'] ? 'hidden' : 'open' ?>">
                                                 <?= (bool)$a['is_hidden'] ? 'HIDDEN' : 'VISIBLE' ?>
                                             </span>
                                         </td>
-                                        <td><?= time_ago($a['created_at']) ?></td>
-                                        <td>
-                                            <div style="display:flex;gap:6px;">
-                                                <form method="POST" action="" style="display:inline;">
+                                        <td class="answers-submitted-column"><?= time_ago($a['created_at']) ?></td>
+                                        <td class="answers-actions-column">
+                                            <div class="answers-actions">
+                                                <form method="POST" action="" class="answers-action-form">
                                                     <?= csrf_field() ?>
                                                     <input type="hidden" name="action" value="toggle_visibility">
                                                     <input type="hidden" name="answer_id" value="<?= (int) $a['id'] ?>">
                                                     <input type="hidden" name="is_hidden" value="<?= (int) $a['is_hidden'] ?>">
-                                                    <button type="submit" class="button secondary compact" style="font-size:11px;padding:4px 8px;">
+                                                    <button type="submit" class="button secondary compact answers-action-button">
                                                         <?= (bool)$a['is_hidden'] ? 'Unhide' : 'Hide' ?>
                                                     </button>
                                                 </form>
 
-                                                <form method="POST" action="" style="display:inline;" onsubmit="return confirm('Permanently delete this answer?');">
+                                                <form method="POST" action="" class="answers-action-form" onsubmit="return confirm('Permanently delete this answer?');">
                                                     <?= csrf_field() ?>
                                                     <input type="hidden" name="action" value="delete_answer">
                                                     <input type="hidden" name="answer_id" value="<?= (int) $a['id'] ?>">
-                                                    <button type="submit" class="button danger compact" style="font-size:11px;padding:4px 8px;">
+                                                    <button type="submit" class="button danger compact answers-action-button">
                                                         Delete
                                                     </button>
                                                 </form>

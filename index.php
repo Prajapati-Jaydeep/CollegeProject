@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/branding.php';
 
-$title = 'Q2 — College Academic Community Portal · Shreyarth University';
+$collegeBranding = current_college_branding();
+$hasCollegeBranding = $collegeBranding['configured'];
+$title = $hasCollegeBranding
+    ? 'Q2 - College Academic Community Portal · ' . $collegeBranding['name']
+    : 'Q2 - College Academic Community Portal';
 $currentUser = current_user();
 
 require __DIR__ . '/includes/header.php';
@@ -14,17 +19,32 @@ require __DIR__ . '/includes/header.php';
     <section class="hero">
         <div class="wrap hero-inner">
             <div class="hero-copy">
-                <p class="eyebrow"><span></span> SHREYARTH UNIVERSITY · COMPUTER SCIENCE</p>
+                <p class="eyebrow"><span></span>
+                    <?php if ($hasCollegeBranding): ?>
+                        <?= e($collegeBranding['name']) ?><?= $collegeBranding['department_name'] !== '' ? ' · ' . e($collegeBranding['department_name']) : '' ?>
+                    <?php else: ?>
+                        Q2 · COLLEGE ACADEMIC COMMUNITY
+                    <?php endif; ?>
+                </p>
                 <h1>Ask. Learn. Share.<br><em>Grow Together.</em></h1>
                 <p class="intro">
-                    Welcome to <strong>Q2 (College Academic Community Portal)</strong>, the exclusive academic Q&amp;A platform for the School of Computer Science at Shreyarth University. Ask questions, clarify coursework, share code solutions, and learn alongside your classmates.
+                    <?php if ($hasCollegeBranding): ?>
+                        Welcome to <strong>Q2</strong> at <strong><?= e($collegeBranding['name']) ?></strong>. Ask questions, clarify coursework, share explanations, and learn alongside your academic community.
+                    <?php else: ?>
+                        <strong>Q2 - College Academic Community Portal</strong> is a place for students and faculty to ask questions, share explanations, and learn together.
+                    <?php endif; ?>
                 </p>
 
                 <?= flash_render() ?>
 
                 <div class="actions">
                     <?php if ($currentUser): ?>
-                        <?php if ($currentUser['role'] === 'admin'): ?>
+                        <?php if ($currentUser['role'] === 'college_head'): ?>
+                            <a class="button primary" href="<?= e(path_to('college-head/dashboard.php')) ?>">
+                                <span>Go to College Dashboard</span>
+                                <span aria-hidden="true">&rarr;</span>
+                            </a>
+                        <?php elseif ($currentUser['role'] === 'admin'): ?>
                             <a class="button primary" href="<?= e(path_to('admin/dashboard.php')) ?>">
                                 <span>Go to Administrator Console</span>
                                 <span aria-hidden="true">&rarr;</span>
@@ -45,12 +65,13 @@ require __DIR__ . '/includes/header.php';
                         </a>
                         <a class="button secondary" href="<?= e(path_to('auth/login.php')) ?>">Student Log in</a>
                         <a class="button secondary" href="<?= e(path_to('admin/login.php')) ?>" style="font-size:12px;">Admin Sign In</a>
+                        <a class="button secondary" href="<?= e(path_to('college-registration.php')) ?>" style="font-size:12px;">Register a College</a>
                     <?php endif; ?>
                 </div>
 
                 <p class="note">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> 
-                    Registration verified against official university roster records
+                    Registration is verified against the appropriate college roster
                 </p>
             </div>
 
@@ -84,7 +105,7 @@ require __DIR__ . '/includes/header.php';
 
                     <div class="campus-preview-footer">
                         <span class="campus-verified-icon" aria-hidden="true">✓</span>
-                        <span><strong>Verified student community</strong><small>Built for Shreyarth University Computer Science</small></span>
+                        <span><strong>Academic community</strong><small><?= $hasCollegeBranding ? 'Built for ' . e($collegeBranding['name']) : 'Built for colleges and universities' ?></small></span>
                         <span class="campus-preview-pill">Learn together</span>
                     </div>
                 </section>
@@ -93,7 +114,7 @@ require __DIR__ . '/includes/header.php';
     </section>
 
     <section class="wrap features" aria-labelledby="features-title">
-        <p class="section-label">CAMPUS DESIGNED</p>
+        <p class="section-label">COLLEGE-READY</p>
         <h2 id="features-title">Everything you need to excel in your coursework</h2>
         <div class="feature-grid">
             <article>
@@ -117,7 +138,7 @@ require __DIR__ . '/includes/header.php';
                     <svg viewBox="0 0 24 24"><path d="M12 21s7-3 7-10V5l-7-3-7 3v6c0 7 7 10 7 10Z"/><path d="m9 11 2 2 4-4"/></svg>
                 </span>
                 <h3>Verified On-Campus</h3>
-                <p>Exclusive to enrolled students at Shreyarth University. Sign-up requires verification against the official departmental roster.</p>
+                <p>Designed for academic communities. Sign-up can be verified against each participating college's official roster.</p>
             </article>
         </div>
     </section>

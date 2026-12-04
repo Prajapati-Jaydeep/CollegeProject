@@ -5,10 +5,13 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/branding.php';
 
 require_student();
 $currentUser = current_user();
 $pdo = db();
+$collegeBranding = current_college_branding();
+$universityName = $collegeBranding['configured'] ? $collegeBranding['name'] : '';
 
 // 1. Bulletproof check and auto-migration for 'phone' column in `users`
 $hasPhoneCol = false;
@@ -47,7 +50,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $errors[] = 'Full name must be between 2 and 150 characters.';
         }
         if ($phone !== '' && !preg_match('/^[0-9+\-\s()]{7,20}$/', $phone)) {
-            $errors[] = 'Please enter a valid phone number (7 to 20 digits).';
+            $errors[] = 'Please enter a valid phone number using 7 to 20 digits and common phone separators.';
         }
         if (!$hasPhoneCol && $phone !== '') {
             $errors[] = 'The contact number cannot be saved because the users.phone database column is unavailable.';
@@ -90,11 +93,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $_SESSION['user_phone'] = $phone !== '' ? $phone : null;
                 $_SESSION['user_bio'] = $bio !== '' ? $bio : null;
                 flash_set('success', 'Profile details updated successfully.');
-            } catch (Throwable $e) {
+            } catch (PDOException $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                flash_set('error', 'Failed to update profile: ' . $e->getMessage());
+                error_log('Student profile update failed for user ' . $currentUser['id'] . ': ' . $e->getMessage());
+                flash_set('error', 'Failed to update profile. Please try again.');
             }
         }
         redirect('student/profile.php#edit-profile');
@@ -302,14 +306,6 @@ require __DIR__ . '/../includes/header.php';
                         <?= render_avatar($studentData['avatar'] ?? null, $studentData['full_name'] ?? 'User', 96) ?>
                     </div>
 
-                    <!-- Top-Right Action Button: "Edit Profile" (Figma Node 84:3094) -->
-                    <div style="display:flex;justify-content:flex-end;margin-bottom:-10px;">
-                        <button type="button" class="btn-profile-edit" onclick="switchProfileTab('edit-profile')" title="Edit profile information">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                            <span>Edit Profile</span>
-                        </button>
-                    </div>
-
                     <!-- Student Name & Verified Checkmark (Figma Node 84:3098) -->
                     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
                         <h1 style="font-size:26px;font-weight:800;color:#182338;letter-spacing:-0.5px;margin:0;">
@@ -322,10 +318,14 @@ require __DIR__ . '/../includes/header.php';
                     </div>
 
                     <!-- Academic Identity (Figma Node 84:3102) -->
-                    <p style="font-size:13px;font-weight:500;color:#596579;margin:2px 0 0;">
-                        <?= e($studentData['course'] ?? 'Computer Science') ?>
-                        <?= !empty($studentData['semester']) ? ('· Semester ' . (int)$studentData['semester']) : '· Undergrad' ?>
-                        • <span style="color:#182338;font-weight:600;">Shreyarth UNI</span>
+                    <p class="profile-academic-meta">
+                        <span><?= e($studentData['course'] ?? 'Computer Science') ?></span>
+                        <span aria-hidden="true">·</span>
+                        <span><?= !empty($studentData['semester']) ? 'Semester ' . (int) $studentData['semester'] : 'Undergraduate' ?></span>
+                        <?php if ($universityName !== ''): ?>
+                            <span aria-hidden="true">·</span>
+                            <span class="profile-university-name"><?= e($universityName) ?></span>
+                        <?php endif; ?>
                     </p>
 
                     <!-- College Email (Figma Node 84:3106) -->
@@ -429,7 +429,7 @@ require __DIR__ . '/../includes/header.php';
             <!-- ============================================================== -->
             <!-- TAB 1: EDIT PROFILE -->
             <!-- ============================================================== -->
-            <div id="edit-profile" class="form-card" style="margin-bottom:24px;">
+            <section id="edit-profile" class="form-card profile-form-card" role="tabpanel" aria-labelledby="tabBtnEditProfile" style="margin-bottom:24px;">
                 <div style="margin-bottom:20px;border-bottom:1px solid #E8ECF2;padding-bottom:14px;">
                     <h2 style="font-size:16px;font-weight:750;color:#182338;margin:0 0 4px;">Personal Information</h2>
                     <p style="font-size:13px;color:#596579;margin:0;">
@@ -437,12 +437,12 @@ require __DIR__ . '/../includes/header.php';
                     </p>
                 </div>
 
-                <form method="POST" action="" id="formEditProfile">
+                <form method="POST" action="" id="formEditProfile" class="profile-edit-form">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="update_profile">
 
                     <div class="form-group">
-                        <label for="full_name" style="font-size:13px;font-weight:600;color:#182338;">
+                        <label for="full_name">
                             Full Name <span style="color:var(--error);">*</span>
                         </label>
                         <input 
@@ -459,48 +459,55 @@ require __DIR__ . '/../includes/header.php';
                     </div>
 
                     <div class="form-group">
-                        <label for="phone" style="font-size:13px;font-weight:600;color:#182338;">
+                        <label for="phone">
                             Phone Number (Optional)
                         </label>
                         <input 
                             type="tel" 
                             id="phone" 
                             name="phone" 
-                            placeholder="+91 98765 43210" 
+                            placeholder="+91 XXXXX XXXXX"
                             value="<?= e($studentData['phone'] ?? '') ?>" 
                             maxlength="20"
+                            pattern="[0-9+() -]{7,20}"
+                            inputmode="tel"
+                            autocomplete="tel"
                         >
                         <small class="form-hint">Optional. Useful for peer academic study groups.</small>
                     </div>
 
                     <div class="form-group">
-                        <label for="bio" style="font-size:13px;font-weight:600;color:#182338;">
+                        <label for="bio">
                             About Me / Academic Bio
                         </label>
                         <textarea 
                             id="bio" 
                             name="bio" 
+                            aria-describedby="bioCharacterCounter bioHelp"
                             rows="4" 
                             maxlength="1000"
                             placeholder="Share your technical interests (e.g. Distributed Systems, React, Python, Java), semester goals, or projects..."
                         ><?= e($studentData['bio'] ?? '') ?></textarea>
-                        <small class="form-hint">Max 1000 characters. Visible to verified campus classmates.</small>
+                        <div class="profile-bio-meta">
+                            <small class="form-hint" id="bioHelp">Max 1000 characters. Visible to verified campus classmates.</small>
+                            <small id="bioCharacterCounter" class="profile-bio-counter" aria-live="polite"><?= mb_strlen((string) ($studentData['bio'] ?? ''), 'UTF-8') ?> / 1000</small>
+                        </div>
                     </div>
 
                     <!-- Locked University Records Box -->
-                    <div style="background:#F7F9FC;border:1px solid #E8ECF2;border-radius:8px;padding:16px;margin:20px 0;">
+                    <div class="profile-locked-records">
                         <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#66718A" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                             <span style="font-size:12px;font-weight:700;color:#66718A;letter-spacing:0.5px;">LOCKED UNIVERSITY RECORDS</span>
                         </div>
-                        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:12px;font-size:12px;color:#596579;">
+                        <div class="profile-locked-grid">
                             <div><strong>College Email:</strong> <?= e($studentData['email'] ?? $currentUser['email']) ?></div>
                             <div><strong>Enrollment No:</strong> <code><?= e($studentData['enrollment_no'] ?? 'Verified') ?></code></div>
                             <div><strong>Academic Program:</strong> <?= e($studentData['course'] ?? 'Computer Science') ?></div>
                             <div><strong>Current Semester:</strong> Semester <?= (int) ($studentData['semester'] ?? 1) ?></div>
                         </div>
-                        <small style="display:block;margin-top:8px;font-size:11px;color:#66718A;">
-                            Program, enrollment, and email are verified against official Shreyarth University records and cannot be altered by students.
+                        <small class="profile-locked-hint">
+                            Program, enrollment, and email are verified against official <?= e($universityName) ?> records and cannot be altered by students.
                         </small>
                     </div>
 
@@ -512,12 +519,12 @@ require __DIR__ . '/../includes/header.php';
                         </button>
                     </div>
                 </form>
-            </div>
+            </section>
 
             <!-- ============================================================== -->
             <!-- TAB 2: PROFILE PHOTO -->
             <!-- ============================================================== -->
-            <div id="photo" class="form-card" style="display:none;margin-bottom:24px;">
+            <section id="photo" class="form-card profile-form-card" role="tabpanel" aria-labelledby="tabBtnPhoto" aria-hidden="true" style="display:none;margin-bottom:24px;">
                 <div style="margin-bottom:20px;border-bottom:1px solid #E8ECF2;padding-bottom:14px;">
                     <h2 style="font-size:16px;font-weight:750;color:#182338;margin:0 0 4px;">Profile Photo Management</h2>
                     <p style="font-size:13px;color:#596579;margin:0;">
@@ -579,17 +586,36 @@ require __DIR__ . '/../includes/header.php';
                         <?php endif; ?>
                     </div>
                 </div>
-            </div>
+            </section>
 
             <!-- ============================================================== -->
             <!-- TAB 3: ACCOUNT & PASSWORD -->
             <!-- ============================================================== -->
-            <div id="password" class="form-card" style="display:none;margin-bottom:24px;">
+            <section id="password" class="form-card profile-form-card" role="tabpanel" aria-labelledby="tabBtnPassword" aria-hidden="true" style="display:none;margin-bottom:24px;">
                 <div style="margin-bottom:20px;border-bottom:1px solid #E8ECF2;padding-bottom:14px;">
                     <h2 style="font-size:16px;font-weight:750;color:#182338;margin:0 0 4px;">Update Password &amp; Security</h2>
                     <p style="font-size:13px;color:#596579;margin:0;">
                         Ensure your college account remains protected by choosing a strong password.
                     </p>
+                </div>
+
+                <div class="profile-security-tools" role="list" aria-label="Profile and security tools">
+                    <div class="profile-security-tool" role="listitem" title="Security options for your account" data-tooltip="Security settings for your account" aria-label="Security">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                        <span>Security</span>
+                    </div>
+                    <div class="profile-security-tool" role="listitem" title="Edit your public profile details" data-tooltip="Edit your name, phone, and bio" aria-label="Edit profile">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+                        <span>Edit</span>
+                    </div>
+                    <div class="profile-security-tool" role="listitem" title="Change your account password" data-tooltip="Change your password to protect this account" aria-label="Password protection">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        <span>Lock</span>
+                    </div>
+                    <div class="profile-security-tool" role="listitem" title="Manage the text shown on your profile" data-tooltip="Update the academic bio shown on your profile" aria-label="Profile text">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                        <span>Text</span>
+                    </div>
                 </div>
 
                 <form method="POST" action="" style="max-width:540px;">
@@ -659,12 +685,12 @@ require __DIR__ . '/../includes/header.php';
                         Log Out Now
                     </a>
                 </div>
-            </div>
+            </section>
 
             <!-- ============================================================== -->
             <!-- TAB 4: MY CONTRIBUTIONS & ACTIVITY (Figma Node 84:3125) -->
             <!-- ============================================================== -->
-            <div id="activity" class="form-card" style="display:none;margin-bottom:24px;">
+            <section id="activity" class="form-card profile-form-card" role="tabpanel" aria-labelledby="tabBtnActivity" aria-hidden="true" style="display:none;margin-bottom:24px;">
                 <div style="margin-bottom:20px;border-bottom:1px solid #E8ECF2;padding-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
                     <div>
                         <h2 style="font-size:16px;font-weight:750;color:#182338;margin:0 0 4px;">My Recent Contributions</h2>
@@ -704,7 +730,7 @@ require __DIR__ . '/../includes/header.php';
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
-            </div>
+            </section>
         </main>
 
         <!-- 3. RIGHT SIDEBAR: STUDENT DETAILS PER FIGMA (Node 84:3259) -->
@@ -726,7 +752,7 @@ require __DIR__ . '/../includes/header.php';
                         </div>
                         <div>
                             <span style="display:block;font-size:11px;color:#66718A;font-weight:500;">University</span>
-                            <span style="font-size:13px;font-weight:600;color:#182338;">Shreyarth UNI</span>
+                            <span style="font-size:13px;font-weight:600;color:#182338;"><?= e($universityName) ?></span>
                         </div>
                     </div>
 
@@ -866,6 +892,7 @@ function switchProfileTab(tabId) {
             const isActive = (key === tabId);
             buttons[key].classList.toggle('active', isActive);
             buttons[key].setAttribute('aria-selected', isActive ? 'true' : 'false');
+            buttons[key].tabIndex = isActive ? 0 : -1;
         }
     });
 
@@ -873,6 +900,23 @@ function switchProfileTab(tabId) {
     if (history.replaceState) {
         history.replaceState(null, '', '#' + tabId);
     }
+}
+
+function updateBioCharacterCount() {
+    const bio = document.getElementById('bio');
+    const counter = document.getElementById('bioCharacterCounter');
+    if (bio && counter) {
+        counter.textContent = `${Array.from(bio.value).length} / 1000`;
+    }
+}
+
+function togglePasswordVisibility(button) {
+    const input = document.getElementById(button.dataset.passwordTarget);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.textContent = show ? 'Hide' : 'Show';
+    button.setAttribute('aria-label', (show ? 'Hide' : 'Show') + ' password');
 }
 
 // Client-side image preview for avatar upload
@@ -883,15 +927,6 @@ function handleAvatarPreview(input) {
             alert('File exceeds the 2MB limit. Please choose a smaller image.');
             input.value = '';
             return;
-        }
-
-        function togglePasswordVisibility(button) {
-            const input = document.getElementById(button.dataset.passwordTarget);
-            if (!input) return;
-            const show = input.type === 'password';
-            input.type = show ? 'text' : 'password';
-            button.textContent = show ? 'Hide' : 'Show';
-            button.setAttribute('aria-label', (show ? 'Hide' : 'Show') + ' password');
         }
 
         const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -914,6 +949,28 @@ function handleAvatarPreview(input) {
 
 // Initialize active tab from URL hash on page load
 document.addEventListener('DOMContentLoaded', () => {
+    const bio = document.getElementById('bio');
+    bio?.addEventListener('input', updateBioCharacterCount);
+    updateBioCharacterCount();
+
+    document.querySelectorAll('.profile-tab-item').forEach((tab, index, tabs) => {
+        tab.addEventListener('keydown', event => {
+            const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+            if (event.key === 'Home' || event.key === 'End') {
+                event.preventDefault();
+                const target = tabs[event.key === 'Home' ? 0 : tabs.length - 1];
+                target.focus();
+                target.click();
+                return;
+            }
+            if (direction === 0) return;
+            event.preventDefault();
+            const target = tabs[(index + direction + tabs.length) % tabs.length];
+            target.focus();
+            target.click();
+        });
+    });
+
     let hash = window.location.hash.replace('#', '').trim();
     if (['edit-profile', 'photo', 'password', 'activity'].includes(hash)) {
         switchProfileTab(hash);

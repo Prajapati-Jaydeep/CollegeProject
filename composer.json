@@ -1,0 +1,10 @@
+{
+    "name": "cq2/college-academic-community-portal",
+    "description": "Dependencies for the CQ2 Academic Community Portal",
+    "type": "project",
+    "require": {
+        "php": ">=8.0",
+        "ext-openssl": "*",
+        "phpmailer/phpmailer": "^6.10"
+    }
+}

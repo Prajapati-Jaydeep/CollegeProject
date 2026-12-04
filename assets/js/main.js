@@ -122,45 +122,77 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // 1. Voting handlers
-    document.querySelectorAll('.vote-btn').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-            e.preventDefault();
-            const targetType = btn.dataset.type; // 'question' or 'answer'
-            const targetId = btn.dataset.id;
-            const value = btn.dataset.val; // '1' or '-1'
-            const container = btn.closest('.vote-pill');
-            const scoreEl = container.querySelector('.vote-score');
-            const appBase = window.CQ2_BASE_URL || '../';
+    // Voting uses click (including touch-generated clicks) and locks each pill while saving.
+    document.addEventListener('click', async event => {
+        const btn = event.target.closest('.vote-btn');
+        if (!btn) return;
+        event.preventDefault();
 
-            try {
-                const formData = new FormData();
-                formData.append('target_type', targetType);
-                formData.append('target_id', targetId);
-                formData.append('value', value);
+        const container = btn.closest('.vote-pill');
+        if (!container || container.dataset.pending === 'true') return;
 
-                const response = await fetch(`${appBase}student/vote.php`, {
-                    method: 'POST',
-                    body: formData,
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                });
+        const buttons = Array.from(container.querySelectorAll('.vote-btn'));
+        const scoreEl = container.querySelector('.vote-score');
+        const appBase = (window.CQ2_BASE_URL || '../').replace(/\/+$/, '');
+        const voteUrl = `${appBase}/student/vote.php`;
+        const formData = new FormData();
+        formData.append('target_type', btn.dataset.type || '');
+        formData.append('target_id', btn.dataset.id || '');
+        formData.append('value', btn.dataset.val || '');
+        formData.append('csrf_token', window.CQ2_CSRF_TOKEN || '');
+        container.dataset.pending = 'true';
+        buttons.forEach(button => { button.disabled = true; });
 
-                const data = await response.json();
-                if (data.success) {
-                    if (scoreEl) scoreEl.textContent = data.new_score;
-                    container.querySelectorAll('.vote-btn').forEach(b => b.classList.remove('active-up'));
-                    if (data.user_vote === 1) {
-                        btn.classList.add('active-up');
-                    }
-                } else if (data.redirect) {
-                    window.location.href = data.redirect;
-                } else {
-                    alert(data.message || 'Unable to register vote.');
-                }
-            } catch (err) {
-                console.error('Vote failed:', err);
+        try {
+            const response = await fetch(voteUrl, {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const data = await response.json();
+
+            if (data.redirect) {
+                window.location.href = data.redirect;
+                return;
             }
-        });
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Vote could not be saved.');
+            }
+
+            if (scoreEl) scoreEl.textContent = String(data.new_score);
+            buttons.forEach(button => {
+                const active = Number(button.dataset.val) === Number(data.user_vote);
+                button.classList.toggle('active-up', active && Number(button.dataset.val) === 1);
+                button.classList.toggle('active-down', active && Number(button.dataset.val) === -1);
+                button.setAttribute('aria-pressed', String(active));
+            });
+        } catch (error) {
+            console.error('Vote failed:', error);
+            window.alert(error.message || 'Vote could not be saved. Please try again.');
+        } finally {
+            delete container.dataset.pending;
+            buttons.forEach(button => { button.disabled = false; });
+        }
+    });
+
+    document.querySelectorAll('#answer_body').forEach(textarea => {
+        const counter = document.getElementById('answerCharacterCounter');
+        const form = textarea.form;
+        const updateCounter = () => {
+            if (counter) counter.textContent = `${Array.from(textarea.value).length}/300`;
+            textarea.setCustomValidity('');
+        };
+        textarea.addEventListener('input', updateCounter);
+        if (form) {
+            form.addEventListener('submit', event => {
+                if (textarea.value.trim() === '') {
+                    textarea.setCustomValidity('Please enter an answer before posting.');
+                    textarea.reportValidity();
+                    event.preventDefault();
+                }
+            });
+        }
+        updateCounter();
     });
 
     // 2. Bookmark toggle handlers

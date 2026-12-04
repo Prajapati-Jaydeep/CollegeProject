@@ -193,7 +193,7 @@ require __DIR__ . '/../includes/header.php';
                             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                         </div>
                         <h3>No questions found in this feed</h3>
-                        <p>Be the first classmate to post a query in this section and get help from the Shreyarth University community.</p>
+                        <p>Be the first classmate to post a query in this section and get help from your college community.</p>
                         <a href="<?= e(path_to('student/ask-question.php' . ($categoryInfo ? ('?category_id=' . $categoryInfo['id']) : ''))) ?>" class="button primary">
                             <span>+ Ask a Question</span>
                         </a>
@@ -252,6 +252,8 @@ require __DIR__ . '/../includes/header.php';
                                             data-type="question" 
                                             data-id="<?= (int) $q['id'] ?>" 
                                             data-val="1"
+                                            aria-label="Upvote question"
+                                            aria-pressed="<?= ((int)$q['user_vote'] === 1) ? 'true' : 'false' ?>"
                                             title="Upvote"
                                         >
                                             ▲
@@ -259,10 +261,12 @@ require __DIR__ . '/../includes/header.php';
                                         <span class="vote-score"><?= (int) $q['vote_score'] ?></span>
                                         <button 
                                             type="button" 
-                                            class="vote-btn" 
+                                            class="vote-btn <?= ((int)$q['user_vote'] === -1) ? 'active-down' : '' ?>"
                                             data-type="question" 
                                             data-id="<?= (int) $q['id'] ?>" 
                                             data-val="-1"
+                                            aria-label="Downvote question"
+                                            aria-pressed="<?= ((int)$q['user_vote'] === -1) ? 'true' : 'false' ?>"
                                             title="Downvote"
                                         >
                                             ▼

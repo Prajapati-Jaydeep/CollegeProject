@@ -5,9 +5,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/tenant.php';
+require_once __DIR__ . '/../includes/branding.php';
 require_once __DIR__ . '/../includes/captcha.php';
 
 if (is_logged_in()) {
+    require_tenant_context();
     redirect(is_admin() ? 'admin/dashboard.php' : 'student/dashboard.php');
 }
 
@@ -34,30 +37,30 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $registerError = 'Passwords do not match. Please verify your password.';
     } else {
         try {
-            $pdo = db();
+            $requestCollegeId = verified_college_id_for_request();
+            $rosterMatches = student_roster_matches_by_email(
+                $email,
+                $requestCollegeId > 0 ? $requestCollegeId : null
+            );
 
-            // 1. Check if user account already exists in users table
-            $userCheck = $pdo->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
-            $userCheck->execute(['email' => $email]);
-            if ($userCheck->fetch()) {
-                $registerError = 'An account already exists for this email. Please log in.';
+            if ($rosterMatches === []) {
+                $registerError = 'Email not found in an active college student roster. Ask your college administrator to add it first.';
+            } elseif (count($rosterMatches) > 1) {
+                $registerError = 'This email matches more than one college roster. Open your college portal or contact a college administrator.';
             } else {
-                // 2. Verify student exists on the official college roster
-                $rosterStmt = $pdo->prepare(
-                    'SELECT id, enrollment_no, full_name, email, course, semester, is_registered 
-                     FROM allowed_students 
-                     WHERE email = :email 
-                     LIMIT 1'
-                );
-                $rosterStmt->execute(['email' => $email]);
-                $student = $rosterStmt->fetch();
+                $collegeId = $rosterMatches[0]['college_id'];
+                $student = $rosterMatches[0]['student'];
+                $pdo = tenant_db_for_college_id($collegeId);
 
-                if (!$student) {
-                    $registerError = 'Student email is not in the official college roster. Please contact the School of Computer Science office.';
+                $userCheck = $pdo->prepare(
+                    'SELECT id FROM users WHERE LOWER(TRIM(email)) = :email LIMIT 1'
+                );
+                $userCheck->execute(['email' => $email]);
+                if ($userCheck->fetch()) {
+                    $registerError = 'An account already exists for this email. Please log in or reset your password.';
                 } elseif ((bool) $student['is_registered']) {
                     $registerError = 'This roster account has already been registered. Please log in or reset your password.';
                 } else {
-                    // 3. Register user and lock roster
                     $passwordHash = password_hash($password, PASSWORD_DEFAULT);
                     $pdo->beginTransaction();
 
@@ -74,25 +77,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                     $newUserId = (int) $pdo->lastInsertId();
 
-                    // Update roster flag
                     $updateStmt = $pdo->prepare(
                         'UPDATE allowed_students SET is_registered = 1 WHERE id = :id'
                     );
                     $updateStmt->execute(['id' => (int) $student['id']]);
 
-                    // Create welcome notification
                     $notifStmt = $pdo->prepare(
-                        'INSERT INTO notifications (recipient_id, message, type) 
+                        'INSERT INTO notifications (recipient_id, message, type)
                          VALUES (:uid, :msg, "welcome")'
                     );
                     $notifStmt->execute([
                         'uid' => $newUserId,
-                        'msg' => 'Welcome to Q2, ' . $student['full_name'] . '! Feel free to explore questions and ask your own.'
+                        'msg' => 'Welcome to Q2, ' . $student['full_name'] . '! Feel free to explore questions and ask your own.',
                     ]);
 
                     $pdo->commit();
 
-                    // Establish session immediately for smooth student onboarding
                     login_user([
                         'id'                 => $newUserId,
                         'full_name'          => $student['full_name'],
@@ -101,9 +101,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         'allowed_student_id' => (int) $student['id'],
                         'course'             => $student['course'],
                         'semester'           => (int) $student['semester'],
+                        'college_id'         => $collegeId,
                     ]);
 
-                    flash_set('success', 'Welcome to Q2! Your account has been verified against the college roster.');
+                    flash_set('success', 'Welcome! Your account has been verified against the college roster.');
                     redirect('student/dashboard.php');
                 }
             }
@@ -112,9 +113,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $pdo->rollBack();
             }
             error_log('CQ2 Registration error: ' . $e->getMessage());
-            $registerError = 'Registration failed due to a database error. Please make sure MySQL is running in XAMPP.';
+            $registerError = 'Unable to verify the college roster or save the account right now. Please try again later.';
         } catch (RuntimeException $e) {
-            $registerError = $e->getMessage();
+            if (isset($pdo) && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('CQ2 Registration tenant lookup failed: ' . $e->getMessage());
+            $registerError = 'Unable to reach the college roster right now. Please try again later.';
         }
     }
 }
@@ -125,7 +130,7 @@ require __DIR__ . '/../includes/header.php';
 
 <main class="wrap auth-wrap" id="main">
     <aside class="auth-aside">
-        <p class="eyebrow"><span></span> SHREYARTH UNIVERSITY</p>
+        <p class="eyebrow"><span></span> <?= e($collegeBranding['configured'] ? strtoupper($collegeBranding['name']) : 'Q2 · COLLEGE ACADEMIC COMMUNITY') ?></p>
         <h2>Ask. Learn. Share.<br><em>Grow Together.</em></h2>
         <p>A private community for the School of Computer Science. Ask questions, get help from seniors and peers, and share your knowledge.</p>
         <div class="roster-badge-box">
@@ -165,13 +170,13 @@ require __DIR__ . '/../includes/header.php';
                         type="email" 
                         id="email" 
                         name="email" 
-                        placeholder="you.name@shreyarth.edu" 
+                        placeholder="you.name@college.edu"
                         value="<?= e($email) ?>" 
                         autocomplete="email" 
                         required
                     >
                 </div>
-                <small class="form-hint">Must match your Shreyarth University enrolled student email.</small>
+                <small class="form-hint">Must match the email on your college's enrolled student roster.</small>
             </div>
 
             <div class="form-group">

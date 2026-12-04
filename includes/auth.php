@@ -8,10 +8,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/functions.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
 /**
  * Check if a session belongs to an authenticated user.
  */
@@ -25,7 +21,14 @@ function is_logged_in(): bool
  */
 function is_admin(): bool
 {
-    return is_logged_in() && (($_SESSION['user_role'] ?? '') === 'admin');
+    return is_logged_in()
+        && in_array(($_SESSION['user_role'] ?? ''), ['admin','COLLEGE_ADMIN'], true);
+}
+
+function is_college_head(): bool
+{
+    return is_logged_in()
+        && in_array(($_SESSION['user_role'] ?? ''), ['college_head','COLLEGE_HEAD_ADMIN','COLLEGE_HEAD'], true);
 }
 
 /**
@@ -103,6 +106,7 @@ function current_user(): ?array
         'allowed_student_id' => isset($_SESSION['allowed_student_id']) ? (int) $_SESSION['allowed_student_id'] : null,
         'course'             => (string) ($_SESSION['user_course'] ?? ''),
         'semester'           => (int) ($_SESSION['user_semester'] ?? 0),
+        'department'         => (string) ($_SESSION['user_department'] ?? ''),
     ];
 }
 
@@ -115,6 +119,43 @@ function require_login(): void
         flash_set('error', 'Please log in with your college account to view this page.');
         redirect('auth/login.php');
     }
+
+    require_tenant_context();
+}
+
+function require_tenant_context(): void
+{
+    $role = strtolower((string) ($_SESSION['user_role'] ?? ''));
+    if (!in_array($role, ['student', 'admin', 'college_admin', 'college_head', 'college_head_admin', 'faculty'], true)) {
+        return;
+    }
+
+    $collegeId = filter_var(
+        $_SESSION['college_id'] ?? null,
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+    if ($collegeId !== false) {
+        require_once __DIR__ . '/../config/database.php';
+        require_once __DIR__ . '/tenant.php';
+        try {
+            tenant_db_for_college_id($collegeId);
+            return;
+        } catch (RuntimeException $e) {
+            error_log('CQ2 authenticated tenant association is unavailable: ' . $e->getMessage());
+        }
+    }
+
+    if ($collegeId === false) {
+        error_log('CQ2 authenticated tenant user is missing a college association.');
+    }
+    http_response_code(403);
+    $logoutUrl = e(path_to('auth/logout.php'));
+    echo '<!doctype html><html lang="en"><meta charset="utf-8"><title>College association unavailable</title>'
+        . '<main><h1>College association unavailable</h1>'
+        . '<p>Your account is not linked to an active college tenant. Sign out and use your college portal, or contact the platform administrator.</p>'
+        . '<a href="' . $logoutUrl . '">Sign out</a></main></html>';
+    exit;
 }
 
 /**
@@ -137,6 +178,17 @@ function require_admin(): void
 {
     if (!is_admin()) {
         flash_set('error', 'Administrator credentials required to access this area.');
+        redirect('admin/login.php');
+    }
+
+    require_tenant_context();
+}
+
+function require_college_head(): void
+{
+    require_login();
+    if (!is_college_head()) {
+        flash_set('error', 'College Head credentials required to access this area.');
         redirect('admin/login.php');
     }
 }
@@ -204,6 +256,13 @@ function login_user(array $user): void
     $_SESSION['allowed_student_id'] = $user['allowed_student_id'] ? (int) $user['allowed_student_id'] : null;
     $_SESSION['user_course']        = (string) ($user['course'] ?? '');
     $_SESSION['user_semester']      = (int) ($user['semester'] ?? 0);
+    $_SESSION['user_department']    = !empty($user['department']) ? (string) $user['department'] : '';
+    $collegeId = filter_var($user['college_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($collegeId !== false) {
+        $_SESSION['college_id'] = $collegeId;
+    } else {
+        unset($_SESSION['college_id']);
+    }
     
     // Regenerate CSRF token on login
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -241,6 +300,7 @@ function refresh_user_session(int $userId): void
             $_SESSION['user_avatar'] = !empty($row['avatar']) ? (string) $row['avatar'] : null;
             $_SESSION['user_phone']  = !empty($row['phone']) ? (string) $row['phone'] : null;
             $_SESSION['user_bio']    = !empty($row['bio']) ? (string) $row['bio'] : null;
+            $_SESSION['user_department'] = (string) ($row['department'] ?? '');
             if (!empty($row['course'])) {
                 $_SESSION['user_course'] = (string) $row['course'];
             }

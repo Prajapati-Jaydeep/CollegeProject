@@ -3,7 +3,31 @@
 declare(strict_types=1);
 
 $user = current_user();
-$homeLink = $user ? ($user['role'] === 'admin' ? path_to('admin/dashboard.php') : path_to('student/dashboard.php')) : path_to('index.php');
+require_once __DIR__ . '/branding.php';
+$collegeBranding = current_college_branding();
+$homeLink = $user
+    ? match ($user['role']) {
+        'college_head' => path_to('college-head/dashboard.php'),
+        'admin' => path_to('admin/dashboard.php'),
+        default => path_to('student/dashboard.php'),
+    }
+    : path_to('index.php');
+$tenantPortalUser = $user && in_array($user['role'], ['student', 'admin', 'college_head', 'faculty'], true);
+$brandName = $collegeBranding['name'];
+$brandTagline = $collegeBranding['tagline'];
+if (!$collegeBranding['configured']) {
+    if ($tenantPortalUser) {
+        $brandName = 'College association unavailable';
+        $brandTagline = 'Contact your college administrator.';
+    } else {
+        $brandName = 'Academic Community';
+        $brandTagline = 'Ask. Learn. Share. Grow Together.';
+    }
+}
+$shortName = trim((string) ($collegeBranding['short_name'] ?? ''));
+$brandInitials = $collegeBranding['configured'] && $shortName !== ''
+    ? mb_substr($shortName, 0, 3, 'UTF-8')
+    : user_initials($brandName);
 $navbarUnreadCount = 0;
 $navbarNotifications = [];
 if ($user && $user['role'] === 'student') {
@@ -20,11 +44,21 @@ if ($user && $user['role'] === 'student') {
 ?>
 <header class="topbar">
     <div class="wrap nav">
-        <a href="<?= e($homeLink) ?>" class="brand" aria-label="Q2 - College Academic Community Portal">
-            <span class="brand-icon" aria-hidden="true">Q2</span>
+        <a href="<?= e($homeLink) ?>" class="brand" aria-label="<?= e($brandName) ?> portal">
+            <?php if ($collegeBranding['logo_url']): ?>
+                <img class="brand-logo" src="<?= e($collegeBranding['logo_url']) ?>" alt="">
+            <?php elseif ($tenantPortalUser): ?>
+                <?php if ($collegeBranding['configured']): ?>
+                    <span class="brand-icon" aria-hidden="true"><?= e($brandInitials) ?></span>
+                <?php else: ?>
+                    <span class="brand-icon" aria-hidden="true">!</span>
+                <?php endif; ?>
+            <?php else: ?>
+                <span class="brand-icon" aria-hidden="true"><?= e($brandInitials) ?></span>
+            <?php endif; ?>
             <span class="brand-copy">
-                <strong class="brand-name">Q2</strong>
-                <small class="brand-tagline">College Academic Community Portal</small>
+                <strong class="brand-name"><?= e($brandName) ?></strong>
+                <small class="brand-tagline"><?= e($brandTagline) ?></small>
             </span>
         </a>
 
@@ -59,6 +93,7 @@ if ($user && $user['role'] === 'student') {
             <?php if (!$user): ?>
                 <a class="nav-item" href="<?= e(path_to('result/public.php')) ?>">Check Result</a>
                 <a class="nav-item" href="<?= e(path_to('auth/login.php')) ?>">Log in</a>
+                <a class="nav-item" href="<?= e(path_to('college-registration.php')) ?>">Register College</a>
                 <a class="button primary compact" href="<?= e(path_to('auth/register.php')) ?>">Join Q2</a>
             <?php elseif ($user['role'] === 'student'): ?>
                 <a class="nav-item" href="<?= e(path_to('student/dashboard.php')) ?>" title="Feed">Feed</a>
@@ -113,6 +148,24 @@ if ($user && $user['role'] === 'student') {
                         <a href="<?= e(path_to('auth/logout.php')) ?>" class="sidebar-link" style="padding:7px 10px;font-size:13px;color:var(--error);">Log out</a>
                     </div>
                 </div>
+            <?php elseif ($user['role'] === 'college_head'): ?>
+                <a class="nav-item" href="<?= e(path_to('college-head/dashboard.php')) ?>">College Head</a>
+                <a class="nav-item" href="<?= e(path_to('college-head/admins.php')) ?>">Manage Admins</a>
+                <a class="nav-item" href="<?= e(path_to('college-head/activity.php')) ?>">Activity</a>
+                <a class="nav-item" href="<?= e(path_to('college-head/profile.php')) ?>">Profile &amp; Branding</a>
+                <div style="position:relative;display:inline-block;" id="collegeHeadMenuContainer">
+                    <button type="button" class="nav-avatar-btn" onclick="toggleCollegeHeadDropdown()" aria-haspopup="true">
+                        <?= render_avatar($user['avatar'] ?? null, $user['name'], 28) ?>
+                        <span><?= e($user['name']) ?></span>
+                    </button>
+                    <div id="collegeHeadDropdown" style="display:none;position:absolute;right:0;top:calc(100% + 8px);width:210px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:8px;z-index:200;">
+                        <a href="<?= e(path_to('college-head/dashboard.php')) ?>" class="sidebar-link" style="padding:7px 10px;font-size:13px;">Dashboard</a>
+                        <a href="<?= e(path_to('college-head/admins.php')) ?>" class="sidebar-link" style="padding:7px 10px;font-size:13px;">Manage Admins</a>
+                        <a href="<?= e(path_to('college-head/profile.php')) ?>" class="sidebar-link" style="padding:7px 10px;font-size:13px;">Profile &amp; Branding</a>
+                        <hr style="border:0;border-top:1px solid var(--border-light);margin:6px 0;">
+                        <a href="<?= e(path_to('auth/logout.php')) ?>" class="sidebar-link" style="padding:7px 10px;font-size:13px;color:var(--error);">Log out</a>
+                    </div>
+                </div>
             <?php elseif ($user['role'] === 'admin'): ?>
                 <a class="nav-item" href="<?= e(path_to('admin/dashboard.php')) ?>">Dashboard</a>
                 <a class="nav-item" href="<?= e(path_to('admin/students.php')) ?>">Students</a>
@@ -154,6 +207,12 @@ function toggleAdminDropdown() {
         el.style.display = (el.style.display === 'none' || el.style.display === '') ? 'block' : 'none';
     }
 }
+function toggleCollegeHeadDropdown() {
+    const el = document.getElementById('collegeHeadDropdown');
+    if (el) {
+        el.style.display = (el.style.display === 'none' || el.style.display === '') ? 'block' : 'none';
+    }
+}
 document.addEventListener('click', (e) => {
     const notificationContainer = document.getElementById('notificationBellContainer');
     const notificationDropdown = document.getElementById('notificationDropdown');
@@ -169,6 +228,11 @@ document.addEventListener('click', (e) => {
     const adminDropdown = document.getElementById('adminDropdown');
     if (adminContainer && adminDropdown && !adminContainer.contains(e.target)) {
         adminDropdown.style.display = 'none';
+    }
+    const collegeHeadContainer = document.getElementById('collegeHeadMenuContainer');
+    const collegeHeadDropdown = document.getElementById('collegeHeadDropdown');
+    if (collegeHeadContainer && collegeHeadDropdown && !collegeHeadContainer.contains(e.target)) {
+        collegeHeadDropdown.style.display = 'none';
     }
 });
 </script>

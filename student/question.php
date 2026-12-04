@@ -20,9 +20,12 @@ if ($questionId <= 0) {
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']) && $_POST['action'] === 'post_answer') {
     require_csrf();
     $answerBody = trim((string) ($_POST['answer_body'] ?? ''));
+    $answerLength = mb_strlen($answerBody, 'UTF-8');
 
-    if (mb_strlen($answerBody) < 10) {
-        flash_set('error', 'Answer must contain at least 10 characters.');
+    if ($answerBody === '' || preg_match('/^[\p{Z}\s]*$/u', $answerBody) === 1) {
+        flash_set('error', 'Please enter an answer before posting.');
+    } elseif ($answerLength > 300) {
+        flash_set('error', 'Answers cannot exceed 300 characters.');
     } else {
         try {
             $pdo->beginTransaction();
@@ -297,6 +300,8 @@ require __DIR__ . '/../includes/header.php';
                                 data-type="question" 
                                 data-id="<?= (int) $question['id'] ?>" 
                                 data-val="1"
+                                aria-label="Upvote question"
+                                aria-pressed="<?= ((int)$question['user_vote'] === 1) ? 'true' : 'false' ?>"
                                 title="Upvote"
                             >
                                 ▲
@@ -308,6 +313,8 @@ require __DIR__ . '/../includes/header.php';
                                 data-type="question" 
                                 data-id="<?= (int) $question['id'] ?>" 
                                 data-val="-1"
+                                aria-label="Downvote question"
+                                aria-pressed="<?= ((int)$question['user_vote'] === -1) ? 'true' : 'false' ?>"
                                 title="Downvote"
                             >
                                 ▼
@@ -422,6 +429,8 @@ require __DIR__ . '/../includes/header.php';
                                             data-type="answer" 
                                             data-id="<?= (int) $ans['id'] ?>" 
                                             data-val="1"
+                                            aria-label="Upvote answer"
+                                            aria-pressed="<?= ((int)$ans['user_vote'] === 1) ? 'true' : 'false' ?>"
                                             title="Upvote answer"
                                         >
                                             ▲
@@ -433,6 +442,8 @@ require __DIR__ . '/../includes/header.php';
                                             data-type="answer" 
                                             data-id="<?= (int) $ans['id'] ?>" 
                                             data-val="-1"
+                                            aria-label="Downvote answer"
+                                            aria-pressed="<?= ((int)$ans['user_vote'] === -1) ? 'true' : 'false' ?>"
                                             title="Downvote answer"
                                         >
                                             ▼
@@ -512,19 +523,24 @@ require __DIR__ . '/../includes/header.php';
                         Provide a step-by-step academic explanation, pseudocode, or reference lecture notes.
                     </p>
 
-                    <form method="POST" action="">
+                    <form method="POST" action="" id="answerForm">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="post_answer">
 
                         <div class="form-group">
                             <textarea 
+                                id="answer_body"
                                 name="answer_body" 
                                 rows="6" 
                                 placeholder="Write your clear, constructive answer here..." 
                                 required
-                                minlength="10"
+                                maxlength="300"
+                                aria-describedby="answerCharacterCounter answerHelp"
                             ></textarea>
-                            <small class="form-hint">Minimum 10 characters. Keep it respectful and adhere to Shreyarth University honor code.</small>
+                            <div class="answer-composer-meta">
+                                <small class="form-hint" id="answerHelp">Up to 300 characters. Short answers are welcome; whitespace-only answers are not accepted.</small>
+                                <small class="answer-character-counter" id="answerCharacterCounter" aria-live="polite">0/300</small>
+                            </div>
                         </div>
 
                         <button type="submit" class="button primary">

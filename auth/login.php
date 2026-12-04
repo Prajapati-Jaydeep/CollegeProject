@@ -5,9 +5,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/tenant.php';
+require_once __DIR__ . '/../includes/branding.php';
 require_once __DIR__ . '/../includes/captcha.php';
 
 if (is_logged_in()) {
+    require_tenant_context();
     if (is_admin()) {
         redirect('admin/dashboard.php');
     } elseif (is_faculty()) {
@@ -35,63 +38,72 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $loginError = 'Please enter a valid university email address.';
     } else {
         try {
-            $pdo = db();
-            $stmt = $pdo->prepare(
-                'SELECT u.id, u.allowed_student_id, u.full_name, u.email, u.password_hash, u.role, u.avatar, u.phone, u.bio, u.is_active,
-                        s.course, s.semester
-                 FROM users u
-                 LEFT JOIN allowed_students s ON u.allowed_student_id = s.id
-                 WHERE u.email = :email
-                 LIMIT 1'
+            $requestCollegeId = verified_college_id_for_request();
+            $rosterMatches = student_roster_matches_by_email(
+                $email,
+                $requestCollegeId > 0 ? $requestCollegeId : null
             );
-            $stmt->execute(['email' => $email]);
-            $user = $stmt->fetch();
 
-            if (!$user) {
-                $rosterStmt = $pdo->prepare(
-                    'SELECT is_registered FROM allowed_students WHERE email = :email LIMIT 1'
-                );
-                $rosterStmt->execute(['email' => $email]);
-                $student = $rosterStmt->fetch();
-
-                if ($student && !(bool) $student['is_registered']) {
-                    $loginError = "Your email is verified in the university roster, but you haven't created an account yet. Please register first.";
-                    $showRegisterLink = true;
-                } elseif (!$student) {
-                    $loginError = 'Email not found in university roster.';
-                } else {
-                    $loginError = 'Invalid email or password. Please try again.';
-                }
-            } elseif (!password_verify($password, (string) $user['password_hash'])) {
-                $loginError = 'Invalid email or password. Please try again.';
-            } elseif ($user['role'] !== 'student') {
-                $loginError = $user['role'] === 'admin'
-                    ? 'Admin accounts cannot log in here. Please use the Administrator Portal.'
-                    : 'This account cannot log in through the Student Portal.';
-            } elseif (!(bool) $user['is_active']) {
-                $loginError = 'This account has been suspended or deactivated. Please contact campus admin.';
+            if ($rosterMatches === []) {
+                $loginError = 'Email not found in an active college student roster. Please contact your college administrator.';
+            } elseif (count($rosterMatches) > 1) {
+                $loginError = 'This email is listed in multiple college rosters. Open your college portal to continue.';
             } else {
-                login_user([
-                    'id'                 => (int) $user['id'],
-                    'full_name'          => (string) $user['full_name'],
-                    'email'              => (string) $user['email'],
-                    'role'               => (string) $user['role'],
-                    'avatar'             => $user['avatar'] ? (string) $user['avatar'] : null,
-                    'phone'              => $user['phone'] ? (string) $user['phone'] : null,
-                    'bio'                => $user['bio'] ? (string) $user['bio'] : null,
-                    'allowed_student_id' => $user['allowed_student_id'] ? (int) $user['allowed_student_id'] : null,
-                    'course'             => (string) ($user['course'] ?? ''),
-                    'semester'           => (int) ($user['semester'] ?? 0),
-                ]);
+                $collegeId = $rosterMatches[0]['college_id'];
+                $student = $rosterMatches[0]['student'];
+                $pdo = tenant_db_for_college_id($collegeId);
+                $stmt = $pdo->prepare(
+                    'SELECT u.id, u.allowed_student_id, u.full_name, u.email, u.password_hash, u.role, u.avatar, u.phone, u.bio, u.department, u.is_active,
+                            s.course, s.semester
+                     FROM users u
+                     LEFT JOIN allowed_students s ON u.allowed_student_id = s.id
+                     WHERE LOWER(TRIM(u.email)) = :email
+                     LIMIT 1'
+                );
+                $stmt->execute(['email' => $email]);
+                $user = $stmt->fetch();
 
-                flash_set('success', 'Logged in successfully. Welcome back, ' . $user['full_name'] . '!');
-                redirect('student/dashboard.php');
+                if (!$user) {
+                    if (!(bool) $student['is_registered']) {
+                        $loginError = "Your email is on the college roster, but you haven't created an account yet. Please register first.";
+                        $showRegisterLink = true;
+                    } else {
+                        $loginError = 'The roster is marked registered, but no login account was found. Please contact your college administrator.';
+                    }
+                } elseif (!password_verify($password, (string) $user['password_hash'])) {
+                    $loginError = 'Invalid email or password. Please try again.';
+                } elseif ($user['role'] !== 'student') {
+                    $loginError = $user['role'] === 'admin'
+                        ? 'Admin accounts cannot log in here. Please use the Administrator Portal.'
+                        : 'This account cannot log in through the Student Portal.';
+                } elseif (!(bool) $user['is_active']) {
+                    $loginError = 'This account has been suspended or deactivated. Please contact campus admin.';
+                } else {
+                    login_user([
+                        'id'                 => (int) $user['id'],
+                        'full_name'          => (string) $user['full_name'],
+                        'email'              => (string) $user['email'],
+                        'role'               => (string) $user['role'],
+                        'avatar'             => $user['avatar'] ? (string) $user['avatar'] : null,
+                        'phone'              => $user['phone'] ? (string) $user['phone'] : null,
+                        'bio'                => $user['bio'] ? (string) $user['bio'] : null,
+                        'department'         => (string) ($user['department'] ?? ''),
+                        'allowed_student_id' => $user['allowed_student_id'] ? (int) $user['allowed_student_id'] : null,
+                        'course'             => (string) ($user['course'] ?? ''),
+                        'semester'           => (int) ($user['semester'] ?? 0),
+                        'college_id'         => $collegeId,
+                    ]);
+
+                    flash_set('success', 'Logged in successfully. Welcome back, ' . $user['full_name'] . '!');
+                    redirect('student/dashboard.php');
+                }
             }
         } catch (PDOException $e) {
             error_log('CQ2 Login failed: ' . $e->getMessage());
-            $loginError = 'Database connection error. Please verify MySQL service is running in XAMPP.';
+            $loginError = 'Unable to access the college login service right now. Please try again later.';
         } catch (RuntimeException $e) {
-            $loginError = $e->getMessage();
+            error_log('CQ2 student login tenant lookup failed: ' . $e->getMessage());
+            $loginError = 'The college portal or roster is unavailable. Please try again later.';
         }
     }
 }
@@ -102,7 +114,7 @@ require __DIR__ . '/../includes/header.php';
 
 <main class="wrap auth-wrap" id="main">
     <aside class="auth-aside">
-        <p class="eyebrow"><span></span> SHREYARTH UNIVERSITY</p>
+        <p class="eyebrow"><span></span> <?= e($collegeBranding['configured'] ? strtoupper($collegeBranding['name']) : 'Q2 · COLLEGE ACADEMIC COMMUNITY') ?></p>
         <h2>Ask. Learn. Share.<br><em>Grow Together.</em></h2>
         <p>Log in with your verified college credentials to ask questions, explore subjects, and help your peers.</p>
         
@@ -143,7 +155,7 @@ require __DIR__ . '/../includes/header.php';
                         type="email" 
                         id="email" 
                         name="email" 
-                        placeholder="you.name@shreyarth.edu" 
+                        placeholder="you.name@college.edu"
                         value="<?= e($email) ?>" 
                         autocomplete="email" 
                         required 
@@ -155,7 +167,7 @@ require __DIR__ . '/../includes/header.php';
             <div class="form-group">
                 <div class="label-row">
                     <label for="password">Password</label>
-                    <a href="<?= e(path_to('auth/forgot-password.php')) ?>" class="form-link">Forgot password?</a>
+                    <a href="<?= e(path_to('auth/forgot_password.php?role=student')) ?>" class="form-link">Forgot password?</a>
                 </div>
                 <div class="input-wrapper password-input-wrap">
                     <input 

@@ -11,7 +11,28 @@ if (session_status() === PHP_SESSION_NONE) {
     if ($savePath !== '' && !@is_writable($savePath)) {
         @session_save_path(sys_get_temp_dir());
     }
-    @session_start();
+
+    if (
+        ini_set('session.use_only_cookies', '1') === false
+        || ini_set('session.use_strict_mode', '1') === false
+        || ini_set('session.use_trans_sid', '0') === false
+    ) {
+        throw new RuntimeException('Unable to enforce secure application session settings.');
+    }
+    $secureSessionCookie = !empty($_SERVER['HTTPS'])
+        && strtolower((string) $_SERVER['HTTPS']) !== 'off';
+    if (!session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $secureSessionCookie,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ])) {
+        throw new RuntimeException('Unable to configure secure session cookies.');
+    }
+    if (!session_start()) {
+        throw new RuntimeException('Unable to start the application session.');
+    }
 }
 
 /**

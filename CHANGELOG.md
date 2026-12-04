@@ -109,3 +109,12 @@ All notable changes, bug repairs, security enhancements, and UI upgrades made to
 - Fixed insecure login bypass by implementing BCRYPT hashing and `password_verify()`.
 - Fixed `bookmarks` foreign key pointing to `answer_id` instead of `question_id`.
 - Fixed roster verification loophole allowing unverified emails to register.
+# 2026-12-02 — Multi-Tenant Platform Foundation
+
+- Added central `cq2_platform` database schema.
+- Added college registration workflow and upload validation.
+- Added Platform Super Admin setup, login, dashboard, approval, rejection, suspension and reactivation.
+- Added tenant database provisioning with migration replay and required-table verification.
+- Added tenant connection resolution and platform audit logging.
+- Added global control design styles and public college-registration navigation.
+- Added full pre-change database backup.

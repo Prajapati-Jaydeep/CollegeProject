@@ -77,7 +77,7 @@ require __DIR__ . '/../includes/header.php';
 
         <!-- 2. CENTER CONTENT: SEARCH -->
         <main id="main" class="feed-main">
-            <div class="form-card search-form-card" style="margin-bottom:20px;padding:20px;">
+            <div class="form-card search-form-card">
                 <form method="GET" action="" class="search-form">
                     <div class="search-query">
                         <svg class="search-input-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

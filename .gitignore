@@ -1,0 +1,5 @@
+/vendor/
+/database/backups/
+/uploads/*
+!/uploads/.htaccess
+!/uploads/.gitkeep

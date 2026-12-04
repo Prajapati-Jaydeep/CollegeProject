@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/result_helpers.php';
+require_once __DIR__ . '/../includes/branding.php';
 
 require_login();
 $currentUser = current_user();
@@ -33,6 +34,7 @@ if (!$result || !result_is_visible($result)) {
 $marksStmt = $pdo->prepare('SELECT * FROM result_subject_marks WHERE student_result_id = :id ORDER BY id');
 $marksStmt->execute(['id' => $id]);
 $marks = $marksStmt->fetchAll();
+$collegeBranding = current_college_branding();
 $activePage = 'results';
 $title = 'Semester ' . (int) $result['semester'] . ' Result · Q2';
 require __DIR__ . '/../includes/header.php';
@@ -44,7 +46,9 @@ require __DIR__ . '/../includes/header.php';
             <section class="table-card result-sheet">
                 <div style="text-align:center;border-bottom:1px solid var(--border-light);padding-bottom:16px;">
                     <span class="auth-badge">Q2 RESULT DOCUMENT</span>
-                    <h1 style="margin:8px 0 2px;">Shreyarth University</h1>
+                    <?php if ($collegeBranding['logo_url']): ?><img src="<?= e($collegeBranding['logo_url']) ?>" alt="" style="display:block;width:56px;height:56px;object-fit:contain;margin:10px auto 4px;"><?php endif; ?>
+                    <h1 style="margin:8px 0 2px;"><?= e($collegeBranding['name']) ?></h1>
+                    <p style="margin:0 0 8px;color:var(--text-muted);"><?= e($collegeBranding['tagline']) ?></p>
                     <p style="margin:0;color:var(--text-muted);"><?= e($result['examination_name']) ?></p>
                 </div>
                 <div class="form-grid" style="grid-template-columns:1fr 1fr;margin-top:18px;">

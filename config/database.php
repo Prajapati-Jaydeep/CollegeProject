@@ -27,6 +27,22 @@ function configure_db_timezone(PDO $pdo): void
 
 function db(): PDO
 {
+    $role = strtolower((string) ($_SESSION['user_role'] ?? ''));
+    $tenantUser = in_array($role, ['student', 'admin', 'college_admin', 'college_head', 'college_head_admin', 'faculty'], true);
+    $collegeId = filter_var(
+        $_SESSION['college_id'] ?? null,
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+    if ($tenantUser && $collegeId === false) {
+        error_log('CQ2 tenant database access denied: authenticated account has no college association.');
+        throw new RuntimeException('Your account is not associated with an active college.');
+    }
+    if ($collegeId !== false) {
+        require_once __DIR__ . '/../includes/tenant.php';
+        return tenant_db_for_college_id($collegeId);
+    }
+
     static $pdo = null;
     if ($pdo instanceof PDO) {
         return $pdo;

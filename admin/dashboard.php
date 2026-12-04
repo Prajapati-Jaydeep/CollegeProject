@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../includes/local_debug.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/database.php';
@@ -98,7 +99,7 @@ require __DIR__ . '/../includes/header.php';
                     <span class="auth-badge admin-badge">ADMINISTRATION CONSOLE</span>
                     <h1 style="font-size:24px;font-weight:850;margin:4px 0 0;">System Overview</h1>
                     <p style="color:var(--text-muted);font-size:13px;margin:0;">
-                        Shreyarth University · School of Computer Science Portal Status
+                        <?= e(current_college_branding()['name']) ?> · Portal Status
                     </p>
                 </div>
 
